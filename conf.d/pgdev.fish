@@ -1,3 +1,5 @@
+status is-interactive; or return
+
 # Activate the default pgdev environment if it exists
 if test -L "$HOME/pgdev/pgsql"
     __pgdev_switch default
@@ -12,5 +14,5 @@ abbr -a pstop pgdev stop
 abbr -a pstatus pgdev status
 
 abbr -a ppsql pgdev psql
-abbr -a plog pgdev plog
-abbr -a pconf pgdev pgdev conf
+abbr -a plog pgdev logs -f
+abbr -a pconf pgdev conf

@@ -1,54 +1,86 @@
 # File: completions/pgdev.fish
 
-# Helper function to find available instance names by listing directories.
 function __pgdev_get_instances
-  if test -d "$HOME/pgdev/instances"
-    ls "$HOME/pgdev/instances"
-  end
+  command ls "$HOME/pgdev/instances" 2>/dev/null
 end
 
 function __pgdev_get_templates
-  if test -d "$HOME/pgdev/.core/templates"
-    ls "$HOME/pgdev/.core/templates"
-  end
+  for dir in "$HOME/pgdev/templates" "$HOME/pgdev/.core/templates"
+    test -d "$dir"; and command ls "$dir"
+  end | sort -u
 end
 
-# --- Command Lists ---
+# The components of the instance on the command line: 'mobilitydb' for
+# 03_mobilitydb.build.sh.
+function __pgdev_get_components
+  set -l tokens (commandline -opc)
+  test (count $tokens) -ge 3; or return
+  command ls "$HOME/pgdev/instances/$tokens[3]" 2>/dev/null \
+    | string match -r '^\d+[a-z]?_(.+)\.(?:configure|build)\.sh$' -g | sort -u
+end
 
-# All primary subcommands. 'help' is added as a good practice.
-set -l all_commands create new setup start stop restart list delete build test psql logs conf switch default help
+# Succeeds if the command line has one of the commands, and is at that argument:
+# 2 for the first after the command.
+function __pgdev_at
+  set -l tokens (commandline -opc)
+  test (count $tokens) -eq $argv[1]; and contains -- "$tokens[2]" $argv[2..]
+end
 
-# Commands that take an instance name as their first and only argument.
-set -l single_arg_instance_commands setup start stop restart delete psql logs conf default
+function __pgdev_after
+  set -l tokens (commandline -opc)
+  test (count $tokens) -ge $argv[1]; and contains -- "$tokens[2]" $argv[2..]
+end
 
-# Commands that take an instance name and then another argument.
-set -l multi_arg_instance_commands build test
+complete -c pgdev -f
 
-# The 'switch' command is special as it takes extra non-instance arguments.
-set -l switch_command switch
+# --- Commands ---
+for line in \
+  "create	Scaffold, build, initialize and start an instance" \
+  "new	Make the directory of an instance from a template" \
+  "setup	Configure and build all components" \
+  "init	Create the cluster" \
+  "reinit	Wipe the cluster and create it again" \
+  "clone	Copy an instance" \
+  "delete	Stop and remove instances" \
+  "list	List the instances" \
+  "info	Show paths, settings and which code was built" \
+  "start	Start the server" \
+  "stop	Stop the server" \
+  "restart	Restart the server" \
+  "status	Say if the server runs" \
+  "psql	Connect with psql" \
+  "exec	Run a command with the environment of an instance" \
+  "logs	Show the server log" \
+  "conf	Show or change server settings" \
+  "switch	Activate an instance in this shell" \
+  "env	Print what activates an instance" \
+  "default	Set the instance that new shells activate" \
+  "configure	Configure components" \
+  "build	Compile and install components" \
+  "test	Run the tests of a component" \
+  "help	Show the help"
+  set -l parts (string split \t -- $line)
+  complete -c pgdev -n "test (count (commandline -opc)) -eq 1" -a $parts[1] -d $parts[2]
+end
 
-# --- Completion Rules ---
+# --- Arguments ---
+complete -c pgdev -n "__pgdev_at 2 setup init reinit clone info start stop restart status psql exec logs conf env default configure build test switch" -a "(__pgdev_get_instances)" -d "Instance"
+complete -c pgdev -n "__pgdev_after 2 delete" -a "(__pgdev_get_instances)" -d "Instance"
+complete -c pgdev -n "__pgdev_at 2 switch" -a "default" -d "The default instance"
+complete -c pgdev -n "__pgdev_at 2 switch" -a "off" -d "Deactivate"
+complete -c pgdev -n "__pgdev_at 3 create new" -a "(__pgdev_get_templates)" -d "Template"
+complete -c pgdev -n "__pgdev_after 3 configure build" -a "(__pgdev_get_components)" -d "Component"
+complete -c pgdev -n "__pgdev_at 3 test" -a "(__pgdev_get_components)" -d "Component"
+complete -c pgdev -n "__pgdev_at 3 exec" -a "(__fish_complete_command)"
 
-# 1. Complete the main subcommand if it's the first argument.
-complete -c pgdev -n "__fish_is_first_arg" -f -a "$all_commands" -d "Command"
-
-# 2. For commands that take a single instance name, complete it only when it's the second argument.
-#    This prevents further completions after the name is provided.
-complete -c pgdev -n "__fish_seen_subcommand_from $single_arg_instance_commands; and __fish_is_nth_token 2" -f -a "(__pgdev_get_instances)" -d "Instance Name"
-complete -c pgdev -n "__fish_seen_subcommand_from $single_arg_instance_commands; and __fish_is_nth_token 3" -f
-
-# 3. Handle the special 'switch' command arguments.
-complete -c pgdev -n "__fish_seen_subcommand_from $switch_command; and __fish_is_nth_token 2" -f -a "(__pgdev_get_instances)" -d "Instance Name"
-complete -c pgdev -n "__fish_seen_subcommand_from $switch_command; and __fish_is_nth_token 2" -f -a "default" -d "Default"
-complete -c pgdev -n "__fish_seen_subcommand_from $switch_command; and __fish_is_nth_token 2" -f -a "off" -d "Deactivate"
-complete -c pgdev -n "__fish_seen_subcommand_from $switch_command; and __fish_is_nth_token 3" -f
-
-
-# 4. Handle commands that take an instance name first, then another argument.
-complete -c pgdev -n "__fish_seen_subcommand_from $multi_arg_instance_commands; and __fish_is_nth_token 2" -f -a "(__pgdev_get_instances)" -d "Instance Name"
-complete -c pgdev -n "__fish_seen_subcommand_from $multi_arg_instance_commands; and __fish_is_nth_token 3" -f -d "Component Name"
-
-# 5. Handle options for 'create' and 'new'.
-complete -c pgdev -n "__fish_seen_subcommand_from create new; and __fish_is_nth_token 2" -f
-complete -c pgdev -n "__fish_seen_subcommand_from create new; and __fish_is_nth_token 3" -f -a "(__pgdev_get_templates)" -d "Template Name"
-complete -c pgdev -n "__fish_seen_subcommand_from create new; and __fish_is_nth_token 4" -f
+# --- Options ---
+complete -c pgdev -n "__pgdev_after 2 setup configure build test" -s v -d "Show all output"
+complete -c pgdev -n "__pgdev_after 2 setup configure build test" -s q -d "Show only the result"
+complete -c pgdev -n "__pgdev_after 2 setup configure build test" -s j -x -d "Jobs at the same time"
+complete -c pgdev -n "__pgdev_after 2 setup configure build test" -l cpus -x -d "Processors to use, as 0-3"
+complete -c pgdev -n "__pgdev_after 2 test" -l name -x -d "Name of the test run"
+complete -c pgdev -n "__pgdev_after 2 clone" -l with-data -d "Copy the data too"
+complete -c pgdev -n "__pgdev_after 2 delete" -l force -d "Also with unsaved work in a source tree"
+complete -c pgdev -n "__pgdev_after 2 list info" -l json -d "For programs"
+complete -c pgdev -n "__pgdev_after 2 logs" -s f -d "Follow the log"
+complete -c pgdev -n "__pgdev_after 2 logs" -s n -x -d "Number of lines"

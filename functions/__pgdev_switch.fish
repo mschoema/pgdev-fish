@@ -6,13 +6,16 @@ function __pgdev_switch --description "Helper to switch active pgdev instance"
 	if test -z "$argv[1]"
 		echo "Usage: pgdev switch <instance_name | default | off>"
 		echo "Available instances:"
-		ls -1 "$HOME/pgdev/installs"
+		ls -1 "$HOME/pgdev/instances"
 		return 1
 	end
 
 	# Deactivate previous instance
 	if set -q PGDEV_INSTANCE
-		echo "Deactivating pgdev environment for instance: $PGDEV_INSTANCE"
+		# A new shell switches to the default instance without a word
+		if test "$argv[1]" != "default"
+			echo "Deactivating pgdev environment for instance: $PGDEV_INSTANCE"
+		end
 		set -l old_bin_path "$HOME/pgdev/instances/$PGDEV_INSTANCE/install/bin"
 		if set -l index (contains -i -- $old_bin_path $fish_user_paths)
 			set -e fish_user_paths[$index]
